@@ -26,7 +26,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-import train_lstm_baseline as base
+import train_lstm as base
 
 
 def load_json_if_exists(path: Path) -> dict | None:
@@ -311,13 +311,13 @@ def save_predictions(
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--input", default="23_all_data.csv")
-    parser.add_argument("--output-dir", default="results_fda_lstm")
+    parser.add_argument("--output-dir", default="results_fda")
     parser.add_argument("--lookback", type=int, default=192)
     parser.add_argument("--horizon", type=int, default=96)
     parser.add_argument("--train-ratio", type=float, default=0.7)
     parser.add_argument("--val-ratio", type=float, default=0.15)
     parser.add_argument("--output-fda-components", type=int, default=8)
-    parser.add_argument("--reference-lstm-metadata", default="results_lstm_baseline/baseline_lstm_metadata.json")
+    parser.add_argument("--reference-lstm-metadata", default="results_lstm/baseline_lstm_metadata.json")
     parser.add_argument("--no-reference-input-alignment", action="store_true")
     parser.add_argument("--rnn-type", choices=["lstm", "gru"], default="lstm")
     parser.add_argument("--num-rnn-layers", type=int, choices=[1, 2], default=1)
@@ -507,3 +507,4 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
