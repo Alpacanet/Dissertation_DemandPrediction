@@ -317,7 +317,7 @@ def main() -> None:
     parser.add_argument("--train-ratio", type=float, default=0.7)
     parser.add_argument("--val-ratio", type=float, default=0.15)
     parser.add_argument("--output-fda-components", type=int, default=8)
-    parser.add_argument("--reference-lstm-metadata", default="results_lstm/baseline_lstm_metadata.json")
+    parser.add_argument("--reference-lstm-metadata", default="results_residual_lstm/residual_lstm_metadata.json")
     parser.add_argument("--no-reference-input-alignment", action="store_true")
     parser.add_argument("--rnn-type", choices=["lstm", "gru"], default="lstm")
     parser.add_argument("--num-rnn-layers", type=int, choices=[1, 2], default=1)

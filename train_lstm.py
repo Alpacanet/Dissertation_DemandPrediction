@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Baseline LSTM model without FDA/FPCA features.
+Residual LSTM model without FDA/FPCA features.
 
 This script is intended as the control-group model for comparison with
 FDA-LSTM. It uses only point-wise time-series features from 23_all_data.csv:
@@ -453,6 +453,12 @@ def select_future_feature_columns(df: pd.DataFrame, future_feature_set: str) -> 
             for col in weather_feature_columns(df) + power_actual_feature_columns(df)
         ]
         return calendar_cols + yesterday_cols
+    if future_feature_set == "yesterday_actual_with_load":
+        yesterday_cols = [
+            f"yesterday_{col}"
+            for col in weather_feature_columns(df) + power_actual_feature_columns(df)
+        ]
+        return calendar_cols + ["target_load_lag96"] + yesterday_cols
     if future_feature_set == "yesterday_actual_no_price":
         yesterday_cols = [
             f"yesterday_{col}"
@@ -491,6 +497,7 @@ def build_future_feature_frame(df: pd.DataFrame, future_feature_set: str) -> pd.
         "calendar",
         "forecast",
         "yesterday_actual",
+        "yesterday_actual_with_load",
         "yesterday_actual_no_price",
         "yesterday_actual_no_low_importance",
         "weather_power_lag",
@@ -505,6 +512,7 @@ def build_future_feature_frame(df: pd.DataFrame, future_feature_set: str) -> pd.
 
     if future_feature_set in {
         "yesterday_actual",
+        "yesterday_actual_with_load",
         "yesterday_actual_no_price",
         "yesterday_actual_no_low_importance",
     }:
@@ -515,6 +523,8 @@ def build_future_feature_frame(df: pd.DataFrame, future_feature_set: str) -> pd.
             yesterday_cols += power_actual_feature_columns(df, no_low_importance=True)
         else:
             yesterday_cols += power_actual_feature_columns(df)
+        if future_feature_set == "yesterday_actual_with_load":
+            parts.append(df[[TARGET_COL]].shift(96).rename(columns={TARGET_COL: "target_load_lag96"}))
         if yesterday_cols:
             shifted = df[yesterday_cols].shift(96)
             shifted.columns = [f"yesterday_{col}" for col in shifted.columns]
@@ -987,7 +997,7 @@ def model_inputs(arrays: dict[str, np.ndarray], split: str):
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--input", default="23_all_data.csv")
-    parser.add_argument("--output-dir", default="results_lstm_baseline")
+    parser.add_argument("--output-dir", default="results_residual_lstm")
     parser.add_argument("--lookback", type=int, default=192)
     parser.add_argument("--horizon", type=int, default=96, help="Number of future 15-minute points to predict.")
     parser.add_argument("--train-ratio", type=float, default=0.7)
@@ -1015,6 +1025,7 @@ def main() -> None:
             "calendar",
             "forecast",
             "yesterday_actual",
+            "yesterday_actual_with_load",
             "yesterday_actual_no_price",
             "yesterday_actual_no_low_importance",
             "weather_power_lag",
@@ -1037,10 +1048,10 @@ def main() -> None:
     set_seed(args.seed)
     output_dir = Path(args.output_dir)
     protected_outputs = {
-        "baseline_lstm_model.keras",
-        "baseline_lstm_predictions.csv",
-        "baseline_lstm_history.csv",
-        "baseline_lstm_metadata.json",
+        "residual_lstm_model.keras",
+        "residual_lstm_predictions.csv",
+        "residual_lstm_history.csv",
+        "residual_lstm_metadata.json",
     }
     if output_dir.exists() and not args.overwrite:
         existing = protected_outputs.intersection({path.name for path in output_dir.iterdir() if path.is_file()})
@@ -1077,10 +1088,10 @@ def main() -> None:
         val_ratio=args.val_ratio,
         target_mode=args.target_mode,
     )
-    np.savez_compressed(output_dir / "baseline_lstm_sequences.npz", **arrays)
+    np.savez_compressed(output_dir / "residual_lstm_sequences.npz", **arrays)
 
     metadata = {
-        "model": "LSTM with selected future weather and lag96 power actual features",
+        "model": "Residual LSTM with selected future weather and lag96 power actual features",
         "input": args.input,
         "target_column": TARGET_COL,
         "feature_columns": feature_cols,
@@ -1122,7 +1133,7 @@ def main() -> None:
         val_ratio=args.val_ratio,
         feature_alignment="lstm_visible",
     )
-    metadata["tabular_lag_time_baseline_lstm_aligned"] = metadata["tabular_lag_time_baseline"]
+    metadata["tabular_lag_time_residual_lstm_aligned"] = metadata["tabular_lag_time_baseline"]
     metadata["tabular_lag_time_baseline_target_row"] = tabular_baseline_diagnostics(
         df=df,
         lookback=args.lookback,
@@ -1142,7 +1153,7 @@ def main() -> None:
 
     if not args.save_sequences_only:
         model, history = train_lstm(arrays, args)
-        model.save(output_dir / "baseline_lstm_model.keras")
+        model.save(output_dir / "residual_lstm_model.keras")
 
         y_val_pred_scaled = model.predict(model_inputs(arrays, "val"), verbose=0)
         y_val_label_pred = inverse_minmax(y_val_pred_scaled, scalers["y_min"], scalers["y_scale"])
@@ -1189,7 +1200,7 @@ def main() -> None:
         metadata["test_calibrated_prediction_diagnostics"] = prediction_diagnostics(y_true, y_pred_calibrated)
         metadata["best_val_loss"] = float(np.min(history.history["val_loss"]))
         metadata["epochs_ran"] = int(len(history.history["loss"]))
-        pd.DataFrame(history.history).to_csv(output_dir / "baseline_lstm_history.csv", index=False)
+        pd.DataFrame(history.history).to_csv(output_dir / "residual_lstm_history.csv", index=False)
 
         sample_count, horizon = y_true.shape
         pred_df = pd.DataFrame(
@@ -1208,15 +1219,15 @@ def main() -> None:
                 "naive_error": (arrays["naive_test"] - y_true).reshape(-1),
             }
         )
-        pred_df.to_csv(output_dir / "baseline_lstm_predictions.csv", index=False, encoding="utf-8-sig")
+        pred_df.to_csv(output_dir / "residual_lstm_predictions.csv", index=False, encoding="utf-8-sig")
 
     split_summary_df = pd.DataFrame.from_dict(metadata["target_split_summary"], orient="index")
-    split_summary_df.to_csv(output_dir / "baseline_split_target_summary.csv", encoding="utf-8-sig")
+    split_summary_df.to_csv(output_dir / "residual_split_target_summary.csv", encoding="utf-8-sig")
 
-    with (output_dir / "baseline_lstm_metadata.json").open("w", encoding="utf-8") as f:
+    with (output_dir / "residual_lstm_metadata.json").open("w", encoding="utf-8") as f:
         json.dump(metadata, f, ensure_ascii=False, indent=2)
 
-    print("Future-exogenous LSTM is ready.")
+    print("Residual LSTM is ready.")
     print(f"Output directory: {output_dir.resolve()}")
     print(metadata["sequence_shapes"])
     if "test_metrics" in metadata:
